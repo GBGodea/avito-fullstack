@@ -1,0 +1,479 @@
+openapi: 3.0.3
+info:
+  title: AI Assistant Catalog API
+  version: 1.0.0
+servers:
+  - url: http://localhost:8080
+security:
+  - bearerAuth: []
+paths:
+  /_info:
+    get:
+      security: []
+      summary: Healthcheck
+      responses:
+        "200":
+          description: OK
+  /dummyLogin:
+    post:
+      security: []
+      summary: Issue a deterministic test JWT
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role:
+                  type: string
+                  enum: [admin, user]
+      responses:
+        "200":
+          description: Token issued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+  /auth/register:
+    post:
+      security: []
+      summary: Register a user by email and password
+      requestBody:
+        $ref: "#/components/requestBodies/EmailPassword"
+      responses:
+        "201":
+          description: User registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+  /auth/login:
+    post:
+      security: []
+      summary: Login by email and password
+      requestBody:
+        $ref: "#/components/requestBodies/EmailPassword"
+      responses:
+        "200":
+          description: User authenticated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+  /categories:
+    get:
+      summary: List categories
+      responses:
+        "200":
+          description: Category list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Category"
+    post:
+      summary: Create category
+      description: Admin only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                description:
+                  type: string
+      responses:
+        "201":
+          description: Created category
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Category"
+  /assistants:
+    get:
+      summary: List assistants
+      parameters:
+        - name: categoryId
+          in: query
+          schema:
+            type: string
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: includeInactive
+          in: query
+          description: Admin only; regular users always receive active assistants only.
+          schema:
+            type: boolean
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Assistant page
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssistantPage"
+    post:
+      summary: Create assistant
+      description: Admin only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssistantInput"
+      responses:
+        "201":
+          description: Created assistant
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Assistant"
+  /assistants/{assistantId}:
+    get:
+      summary: Get assistant card
+      parameters:
+        - $ref: "#/components/parameters/AssistantID"
+      responses:
+        "200":
+          description: Assistant
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Assistant"
+    put:
+      summary: Update assistant
+      description: Admin only.
+      parameters:
+        - $ref: "#/components/parameters/AssistantID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssistantInput"
+      responses:
+        "200":
+          description: Updated assistant
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Assistant"
+  /assistants/{assistantId}/run:
+    post:
+      summary: Run assistant synchronously
+      parameters:
+        - $ref: "#/components/parameters/AssistantID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userPrompt]
+              properties:
+                userPrompt:
+                  type: string
+      responses:
+        "201":
+          description: Successful run
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssistantRun"
+        "502":
+          description: Provider failed; failed run is still saved
+  /assistants/{assistantId}/run-stream:
+    post:
+      summary: Run assistant with Server-Sent Events
+      parameters:
+        - $ref: "#/components/parameters/AssistantID"
+      responses:
+        "200":
+          description: SSE stream with chunk and done events
+  /assistants/{assistantId}/favorite:
+    post:
+      summary: Add assistant to favorites
+      parameters:
+        - $ref: "#/components/parameters/AssistantID"
+      responses:
+        "200":
+          description: Favorite state
+    delete:
+      summary: Remove assistant from favorites
+      parameters:
+        - $ref: "#/components/parameters/AssistantID"
+      responses:
+        "200":
+          description: Favorite state
+  /favorites:
+    get:
+      summary: List favorite assistants
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Favorite assistant page
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssistantPage"
+  /runs/my:
+    get:
+      summary: List current user's runs
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/RunStatus"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Run page
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunPage"
+  /admin/runs:
+    get:
+      summary: List all runs
+      description: Admin only.
+      parameters:
+        - name: assistantId
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/RunStatus"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Run page
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunPage"
+  /runs/{runId}/rating:
+    post:
+      summary: Rate own assistant run
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rating]
+              properties:
+                rating:
+                  type: string
+                  enum: [like, dislike]
+      responses:
+        "200":
+          description: Rating saved
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    AssistantID:
+      name: assistantId
+      in: path
+      required: true
+      schema:
+        type: string
+    Page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        default: 1
+        minimum: 1
+    PageSize:
+      name: pageSize
+      in: query
+      schema:
+        type: integer
+        default: 12
+        minimum: 1
+        maximum: 100
+  requestBodies:
+    EmailPassword:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [email, password]
+            properties:
+              email:
+                type: string
+                format: email
+              password:
+                type: string
+                minLength: 8
+  schemas:
+    Role:
+      type: string
+      enum: [admin, user]
+    RunStatus:
+      type: string
+      enum: [pending, success, failed]
+    AuthResponse:
+      type: object
+      required: [token, role, user]
+      properties:
+        token:
+          type: string
+        role:
+          $ref: "#/components/schemas/Role"
+        user:
+          $ref: "#/components/schemas/User"
+    User:
+      type: object
+      required: [id, email, role, createdAt]
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+        role:
+          $ref: "#/components/schemas/Role"
+        createdAt:
+          type: string
+          format: date-time
+    Category:
+      type: object
+      required: [id, name, description, createdAt]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    AssistantInput:
+      type: object
+      required: [name, description, categoryId, model, systemPrompt, active]
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        categoryId:
+          type: string
+        model:
+          type: string
+        systemPrompt:
+          type: string
+        userPromptExample:
+          type: string
+        active:
+          type: boolean
+        tags:
+          type: array
+          items:
+            type: string
+    Assistant:
+      allOf:
+        - $ref: "#/components/schemas/AssistantInput"
+        - type: object
+          required: [id, favorite, createdAt]
+          properties:
+            id:
+              type: string
+            category:
+              $ref: "#/components/schemas/Category"
+            favorite:
+              type: boolean
+            createdAt:
+              type: string
+              format: date-time
+            updatedAt:
+              type: string
+              format: date-time
+    AssistantRun:
+      type: object
+      required: [id, assistantId, userId, userPrompt, model, status, createdAt]
+      properties:
+        id:
+          type: string
+        assistantId:
+          type: string
+        assistantName:
+          type: string
+        userId:
+          type: string
+        userEmail:
+          type: string
+        userPrompt:
+          type: string
+        output:
+          type: string
+        model:
+          type: string
+        status:
+          $ref: "#/components/schemas/RunStatus"
+        error:
+          type: string
+        rating:
+          type: string
+          enum: [like, dislike]
+        createdAt:
+          type: string
+          format: date-time
+    AssistantPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Assistant"
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        total:
+          type: integer
+    RunPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AssistantRun"
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        total:
+          type: integer
